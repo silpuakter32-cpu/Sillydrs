@@ -2,6 +2,8 @@ package com.example.epsontest
 
 import android.app.Activity
 import android.app.PendingIntent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -26,7 +28,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-class PrintActivity3 : Activity() {
+class PrintActivity4 : Activity() {
     private lateinit var web: WebView
     private var chooser: ValueCallback<Array<Uri>>? = null
     private val CHOOSE = 7
@@ -106,6 +108,78 @@ class PrintActivity3 : Activity() {
                 }
             } catch (e: Exception) {
                 "Save failed: " + e.message
+            }
+        }
+
+        @JavascriptInterface
+        fun sharePhoto(b64: String, target: String, prompt: String): String {
+            return try {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("prompt", prompt))
+                val v = ContentValues()
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, "studio_input_" + System.currentTimeMillis() + ".jpg")
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                if (Build.VERSION.SDK_INT >= 29) v.put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/EpsonPrint")
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)
+                if (uri == null) {
+                    "Could not prepare the photo."
+                } else {
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    val i = Intent(Intent.ACTION_SEND)
+                    i.type = "image/jpeg"
+                    i.putExtra(Intent.EXTRA_STREAM, uri)
+                    i.putExtra(Intent.EXTRA_TEXT, prompt)
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    val pkg = if (target == "chatgpt") "com.openai.chatgpt" else "com.google.android.apps.bard"
+                    var direct = false
+                    if (packageManager.getLaunchIntentForPackage(pkg) != null) {
+                        i.setPackage(pkg)
+                        direct = true
+                    }
+                    runOnUiThread { startActivity(if (direct) i else Intent.createChooser(i, "Send photo to")) }
+                    if (direct) "Prompt copied. In the app, long-press the message box, tap Paste, and send."
+                    else "That app was not found, so pick it from the list. The prompt is copied: long-press the message box and tap Paste."
+                }
+            } catch (e: Exception) {
+                "Could not share: " + e.message
+            }
+        }
+
+        @JavascriptInterface
+        fun latestImage(sinceMs: Double): String {
+            return try {
+                if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+                    runOnUiThread {
+                        startActivity(
+                            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))
+                        )
+                    }
+                    return "ERR:Switch ON 'Allow access to all files' for this app, come back, and tap again."
+                }
+                val since = sinceMs.toLong() - 60000
+                var best: File? = null
+                for (r in listOf("Download", "Pictures", "DCIM")) {
+                    val root = File("/sdcard/" + r)
+                    if (!root.exists()) continue
+                    for (f in root.walkTopDown().maxDepth(3)) {
+                        if (!f.isFile) continue
+                        val n = f.name.lowercase()
+                        if (!(n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png") || n.endsWith(".webp"))) continue
+                        if (f.path.contains("EpsonPrint")) continue
+                        if (f.lastModified() < since) continue
+                        if (best == null || f.lastModified() > best.lastModified()) best = f
+                    }
+                }
+                if (best == null) {
+                    "ERR:No new image found yet. Save the result image to your phone first, then tap again."
+                } else {
+                    val n = best.name.lowercase()
+                    val mime = if (n.endsWith(".png")) "image/png" else if (n.endsWith(".webp")) "image/webp" else "image/jpeg"
+                    "OK:" + mime + ";" + Base64.encodeToString(best.readBytes(), Base64.NO_WRAP)
+                }
+            } catch (e: Exception) {
+                "ERR:" + e.message
             }
         }
 
