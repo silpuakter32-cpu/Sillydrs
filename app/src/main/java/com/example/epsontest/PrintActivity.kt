@@ -26,7 +26,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-class PrintActivity : Activity() {
+class PrintActivity3 : Activity() {
     private lateinit var web: WebView
     private var chooser: ValueCallback<Array<Uri>>? = null
     private val CHOOSE = 7
@@ -61,7 +61,9 @@ class PrintActivity : Activity() {
                 }
             }
         }
-        web.loadUrl("file:///android_asset/epsonprint.html")
+        val page = assets.list("")?.filter { it.startsWith("epsonprint") && it.endsWith(".html") }
+            ?.maxByOrNull { it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0 } ?: "epsonprint3.html"
+        web.loadUrl("file:///android_asset/" + page)
     }
 
     @Deprecated("Deprecated in Java")
@@ -108,7 +110,7 @@ class PrintActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun printJob(b64: String, word: String, q: String): String {
+        fun printJob(b64: String, paper: String, media: String, q: String): String {
             if (busy) return "Already working. Please wait."
             if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
                 runOnUiThread {
@@ -125,7 +127,7 @@ class PrintActivity : Activity() {
             busy = true
             Thread {
                 try {
-                    pipeline(b64, word, q)
+                    pipeline(b64, paper, media, q)
                 } catch (e: Exception) {
                     status("Error: " + e.message)
                 } finally {
@@ -136,19 +138,21 @@ class PrintActivity : Activity() {
         }
     }
 
-    private fun pipeline(b64: String, word: String, q: String) {
+    private fun pipeline(b64: String, paper: String, media: String, q: String) {
         val dir = File("/sdcard/Download/EpsonPrint")
         dir.mkdirs()
-        val qn = q.replaceFirstChar { it.uppercase() }
-        val prn = File(dir, "page_" + word + "_" + qn + ".prn")
+        val prn = File(dir, "page.prn")
         File(dir, "done").delete()
         File(dir, "fail").delete()
         prn.delete()
         status("1/3 Saving page...")
         File(dir, "page.jpg").writeBytes(Base64.decode(b64, Base64.DEFAULT))
         status("2/3 Converting with Epson driver...")
-        val cmd = "PRN_DL=" + dir.absolutePath + " sh " + TERMUX_BIN + "/prn page.jpg " + word + " " + q +
-            " && touch " + dir.absolutePath + "/done || touch " + dir.absolutePath + "/fail"
+        val home = "/data/data/com.termux/files/home"
+        val d = dir.absolutePath
+        val cmd = "TMPDIR=/data/data/com.termux/files/usr/tmp " + TERMUX_BIN + "/python " + home + "/L3210-local/mkprn_local.py " +
+            d + "/page.jpg --out " + d + "/page.prn --paper " + paper + " --media " + media + " --quality " + q +
+            " && touch " + d + "/done || touch " + d + "/fail"
         val i = Intent("com.termux.RUN_COMMAND")
         i.setClassName("com.termux", "com.termux.app.RunCommandService")
         i.putExtra("com.termux.RUN_COMMAND_PATH", TERMUX_BIN + "/sh")
@@ -175,7 +179,7 @@ class PrintActivity : Activity() {
             }
         }
         if (File(dir, "fail").exists()) {
-            status("Conversion failed. Open Termux, type: prn   and send Claude the text it shows.")
+            status("Conversion failed. Open Termux and run the Epson test again; send Claude the text it shows.")
             return
         }
         if (sendFile(prn)) {
@@ -300,3 +304,4 @@ class PrintActivity : Activity() {
         return ok
     }
 }
+
