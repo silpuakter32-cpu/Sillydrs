@@ -28,6 +28,17 @@ input[type=number],input[type=text],select{background:var(--cd);border:1px solid
  <div class="sl"><label>Shadows/gamma</label><input id="g" type="range" min="50" max="200"><span id="gv"></span></div>
  <div class="sl"><label>Warmth</label><input id="wm" type="range" min="-50" max="50"><span id="wv"></span></div></details>
  <div class="r"><button id="reset">Reset light</button></div></div>
+<div class="c"><b>Photo studio (AI)</b>
+ <div class="r"><input id="sfile" type="file" accept="image/*"><span class="m" id="sst">Pick your raw photo.</span></div>
+ <div class="r"><label>Background</label><select id="sbg"><option value="white">White</option><option value="blue">Deep sky blue</option><option value="custom">Custom hex</option></select><input id="shex" type="text" value="#1E7FE0" size="7">
+ <label>Retouch</label><select id="slv"><option value="0">Off</option><option value="1">Light</option><option value="2">Medium</option><option value="3">High</option></select></div>
+ <div class="r"><label>Prompt</label><select id="sprs"></select><button id="sreset">Reset to built-in</button></div>
+ <textarea id="sprompt" rows="6" style="width:100%;box-sizing:border-box;background:var(--cd);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:8px;font:13px system-ui"></textarea>
+ <div class="r"><input id="spn" type="text" placeholder="Name this prompt"><button id="spsv">Save prompt</button><button id="spdl">Delete</button></div>
+ <div class="r"><button class="big" id="sgpt">Send to ChatGPT</button><button class="big" id="sgem">Send to Gemini</button></div>
+ <div class="m">The prompt is copied automatically: in the app, long-press the message box and tap Paste, then send. Save the result image to your phone, come back here and tap the button below.</div>
+ <div class="r"><button class="big" id="suse">Use the result I saved</button></div>
+ <div class="m">Retouched official photos may be rejected. Full auto (no copy and paste) needs an API key and comes later.</div></div>
 <div class="c"><b>Layout</b>
  <div class="r" id="bbtn" hidden><button id="fit">Fit page</button><button id="fillb">Fill page</button><span class="m">Then set X, Y, W, H below.</span></div><div class="r"><label>Paper</label><select id="paper"><option>A4</option><option>A5</option><option>A6</option><option>4x6in</option><option>5x7in</option><option>Letter</option><option>8x10in</option></select>
  <span id="nrow"><label id="nl">Copies</label> <input id="n" type="number" min="1" value="8"></span></div>
@@ -163,5 +174,24 @@ $('printnow').onclick=()=>{if(!window.Android||!Android.printJob){$('pst').textC
 window.onNative=m=>{$('pst').textContent=m};
 $('save').onclick=()=>{if(!hasImg()){$('pst').textContent='Add an image first.';return}const u=dataUrl(),png=$('fmt').value==='png',name='page-'+$('dpi').value+'dpi.'+(png?'png':'jpg');
  if(window.Android){$('pst').textContent=Android.save(u.split(',')[1],name,png?'image/png':'image/jpeg')}else{const a=document.createElement('a');a.href=u;a.download=name;a.click()}};
+// ---- photo studio
+let RAWB64='',SENT_AT=0,pedit=false;
+const LVL=['No skin retouching: only fix exposure, colour and flash shine.','Very light: reduce temporary blemishes and slight under-eye shadows; keep pores, wrinkles, moles and scars.','Moderate: even out skin tone, soften blemishes and dark circles; keep natural texture and every permanent feature.','Stronger polish: smoother, even skin and slightly brighter eyes, still natural and unmistakably the same person; no reshaping of any feature.'];
+function builtin(){const v=$('sbg').value,bg=v==='white'?'pure white (#FFFFFF)':v==='blue'?'deep sky blue (#1E7FE0)':'solid colour '+$('shex').value,r=sz.p.w+'x'+sz.p.h+' mm';
+return 'You are a professional passport and ID studio photographer and retoucher. Edit the attached photo of ONE real person.\n\nABSOLUTE RULE - IDENTITY: Do not change who this person is. Keep their exact face shape and proportions, eyes (shape, size, colour, spacing), eyebrows, nose, mouth and lips, jaw, ears, age, skin tone, facial hair, moles, scars and natural expression. Never slim, enlarge, reshape or beautify features so they look like someone else. They must be instantly recognisable to people who know them. If a change risks altering identity, make the smaller change.\n\nTASKS\n1. Background: remove the original background completely and replace it with a perfectly uniform plain studio backdrop in '+bg+': no gradient, no texture, no shadows, clean natural edges around hair and shoulders, no halo, keep fine hair strands.\n2. Framing: front-facing head-and-shoulders portrait, '+r+' portrait ratio, head centred, small space above the head, both shoulders visible, crown to chin about 70-75% of the image height. Keep head pose, gaze and expression as photographed; do not rotate or tilt the head.\n3. Lighting: the photo was taken with a phone flash. Remove the harsh flash look: soft even frontal studio light, no shine or glare on forehead, nose or cheeks, fix red-eye and colour cast, balanced exposure, natural skin tone, sharp focus, remove noise.\n4. Hair: lightly neaten messy flyaway strands; keep the same hairstyle, hairline and volume.\n5. Clothing: smooth wrinkles and creases, straighten the collar, remove stains and lint; keep the same shirt colour, pattern and style.\n6. Retouch level: '+LVL[+$('slv').value]+'\n\nOUTPUT: one photorealistic, print-quality photo with natural skin texture (no plastic smoothing), no text, watermark, border or extra people.'}
+const PL=()=>{try{return JSON.parse(localStorage.getItem('epsonPrompts')||'{}')}catch(e){return {}}};
+function spList(){const s=$('sprs');s.innerHTML='<option value="">Built-in studio prompt</option>';Object.keys(PL()).forEach(k=>{const o=document.createElement('option');o.textContent=k;s.appendChild(o)})}
+function spFill(){if(!pedit)$('sprompt').value=builtin()}
+['sbg','slv'].forEach(i=>$(i).onchange=spFill);$('shex').oninput=spFill;$('sprompt').oninput=()=>{pedit=true};
+$('sreset').onclick=()=>{pedit=false;$('sprs').value='';spFill()};
+$('sprs').onchange=e=>{if(!e.target.value){pedit=false;spFill();return}pedit=true;$('sprompt').value=PL()[e.target.value]||''};
+$('spsv').onclick=()=>{const n=$('spn').value.trim();if(!n){$('sst').textContent='Type a name first.';return}const p=PL();p[n]=$('sprompt').value;try{localStorage.setItem('epsonPrompts',JSON.stringify(p))}catch(e){}spList();$('sprs').value=n;$('sst').textContent='Saved prompt: '+n};
+$('spdl').onclick=()=>{const k=$('sprs').value;if(!k)return;const p=PL();delete p[k];try{localStorage.setItem('epsonPrompts',JSON.stringify(p))}catch(e){}spList();$('sst').textContent='Deleted: '+k};
+$('sfile').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const k=Math.min(1,2048/Math.max(im.width,im.height)),c=cvs(im.width*k,im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);RAWB64=c.toDataURL('image/jpeg',.92).split(',')[1];c.width=0;$('sst').textContent='Photo ready ('+Math.round(RAWB64.length*.75/1024)+' KB).'};im.src=URL.createObjectURL(f);e.target.value=''};
+const send=t=>()=>{if(!window.Android||!Android.sharePhoto){$('sst').textContent='Works only inside the Android app.';return}if(!RAWB64){$('sst').textContent='Pick your raw photo first.';return}SENT_AT=Date.now();$('sst').textContent=Android.sharePhoto(RAWB64,t,$('sprompt').value)};
+$('sgpt').onclick=send('chatgpt');$('sgem').onclick=send('gemini');
+$('suse').onclick=()=>{if(!window.Android||!Android.latestImage){$('sst').textContent='Works only inside the Android app.';return}const r=Android.latestImage(SENT_AT);if(r.indexOf('OK:')!==0){$('sst').textContent=r.replace('ERR:','');return}
+ const i=r.indexOf(';'),mime=r.slice(3,i),im=new Image();im.onload=()=>{setMode('p');Object.assign(slots.p[0],{img:im,z:1,ox:0,oy:0,rot:0,cl:false});refresh();$('sst').textContent='Result placed in Passport mode. Check the layout, then PRINT NOW.';$('pc').scrollIntoView()};im.src='data:'+mime+';base64,'+r.slice(i+1)};
+spList();spFill();
 prList();setMode('p');
 </script></body></html>
