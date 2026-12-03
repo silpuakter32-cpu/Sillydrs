@@ -304,4 +304,3 @@ class PrintActivity3 : Activity() {
         return ok
     }
 }
-
