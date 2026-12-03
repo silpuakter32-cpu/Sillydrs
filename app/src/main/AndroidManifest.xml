@@ -9,7 +9,7 @@
     <application
         android:label="Epson Print"
         android:theme="@android:style/Theme.Material.Light.DarkActionBar">
-        <activity android:name=".PrintActivity" android:exported="true" android:launchMode="singleTop">
+        <activity android:name=".PrintActivity3" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
